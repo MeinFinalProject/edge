@@ -62,7 +62,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
     //    - M01 = 0.0, M10 = 0.0 (Tidak ada rotasi).
     //    - M00 = SrcWidth / ScaledWidth  (Faktor lompatan piksel horizontal).
     //    - M11 = SrcHeight / ScaledHeight (Faktor lompatan piksel vertikal).
-    //    - M02, M12 = Offset piksel (Margin hitam / Letterbox padding).
+    //    - M02, M12 = 0(tidak ada offset).
     float2 src = float2(M00 * dst.x + M01 * dst.y + M02,
                         M10 * dst.x + M11 * dst.y + M12);
 

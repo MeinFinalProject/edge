@@ -49,8 +49,7 @@ namespace FaceRuntime::Preprocess
         WarpContext &context,
         FrameSize source,
         TensorSpec const &spec)
-        : gpu(gpu),
-          context(context),
+        : context(context),
           source(source),
           spec_(spec),
           tensor(gpu,

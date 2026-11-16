@@ -65,13 +65,14 @@ namespace FaceRuntime::Preprocess
     {
         explicit WarpContext(Gpu::GpuContext &gpu);
 
-        // record command list untuk satu frame kamera NV12
-        Gpu::CommandRecorder recorder;
         // menjalankan shader yang dibangun dengan root signature
         //(aturan antara resource dan shader CPP - HLSL untuk data GPU)
         //+ PSO (pipeline state object,
         // yang mengatur state GPU untuk menjalankan shader)
         Gpu::ComputeKernel kernel;
+
+        // record command list untuk satu frame kamera NV12
+        Gpu::CommandRecorder recorder;
     };
 
     // Satu instance per model. Menyimpan TensorSpec, buffer tensor,
@@ -97,14 +98,7 @@ namespace FaceRuntime::Preprocess
             return spec_;
         }
 
-        // DEBUG: salin isi tensor ke CPU (lambat, memblokir).
-        [[nodiscard]] std::vector<float> debugReadback() const
-        {
-            return tensor.readbackToCpu(gpu);
-        }
-
     private:
-        Gpu::GpuContext &gpu;
         WarpContext &context;
         FrameSize source;
         TensorSpec spec_;
