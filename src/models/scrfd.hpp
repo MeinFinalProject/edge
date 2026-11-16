@@ -45,9 +45,6 @@ namespace FaceRuntime::Scrfd
         std::array<float, 6> dstToSrc{}; // [m00 m01 m02 m10 m11 m12] = [1/scaleX 0 0 0 1/scaleY 0]
     };
 
-    [[nodiscard]] Letterbox ComputeLetterbox(
-        Preprocess::FrameSize source);
-
     class Detector
     {
     public:
@@ -60,25 +57,6 @@ namespace FaceRuntime::Scrfd
         // Wajah dalam koordinat piksel frame kamera, terurut menurut skor, setelah NMS.
         [[nodiscard]] std::vector<Common::FaceDetection> detect(
             Gpu::Nv12Frame const &frame);
-
-        void printModelSignature() const
-        {
-            model.printSignature("SCRFD");
-        }
-
-        // Ukuran bagian tensor yang berisi gambar (sisanya padding hitam).
-        [[nodiscard]] Preprocess::FrameSize contentSize() const
-        {
-            return {
-                letterbox.resizedWidth,
-                letterbox.resizedHeight};
-        }
-
-        // DEBUG: isi tensor input terakhir (640x640x3, lambat).
-        [[nodiscard]] std::vector<float> debugReadback() const
-        {
-            return preprocessor.debugReadback();
-        }
 
     private:
         Options options;

@@ -6,44 +6,6 @@
 
 namespace FaceRuntime::Scrfd
 {
-    Letterbox ComputeLetterbox(Preprocess::FrameSize source)
-    {
-        if (source.width == 0 || source.height == 0)
-        {
-            throw std::invalid_argument("Letterbox: ukuran frame sumber 0.");
-        }
-
-        Letterbox letterbox;
-        const float imageRatio = static_cast<float>(source.height) /
-                                 static_cast<float>(source.width);
-        const float modelRatio = static_cast<float>(kSpec.height) /
-                                 static_cast<float>(kSpec.width);
-        if (imageRatio > modelRatio)
-        {
-            letterbox.resizedHeight = kSpec.height;
-            letterbox.resizedWidth = static_cast<std::uint32_t>(static_cast<float>(letterbox.resizedHeight) /
-                                                                imageRatio);
-        }
-        else
-        {
-            letterbox.resizedWidth = kSpec.width;
-            letterbox.resizedHeight = static_cast<std::uint32_t>(static_cast<float>(letterbox.resizedWidth) *
-                                                                 imageRatio);
-        }
-        letterbox.scaleX = static_cast<float>(letterbox.resizedWidth) /
-                           static_cast<float>(source.width);
-        letterbox.scaleY = static_cast<float>(letterbox.resizedHeight) /
-                           static_cast<float>(source.height);
-        letterbox.dstToSrc = {
-            1.0F / letterbox.scaleX,
-            0.0F,
-            0.0F,
-            0.0F,
-            1.0F / letterbox.scaleY,
-            0.0F};
-        return letterbox;
-    };
-
     namespace
     {
         constexpr std::array<int, 3> kStrides{
@@ -197,6 +159,44 @@ namespace FaceRuntime::Scrfd
             return kept;
         }
 
+        Letterbox ComputeLetterbox(Preprocess::FrameSize source)
+        {
+            if (source.width == 0 || source.height == 0)
+            {
+                throw std::invalid_argument("Letterbox: ukuran frame sumber 0.");
+            }
+
+            Letterbox letterbox;
+            const float imageRatio = static_cast<float>(source.height) /
+                                     static_cast<float>(source.width);
+            const float modelRatio = static_cast<float>(kSpec.height) /
+                                     static_cast<float>(kSpec.width);
+            if (imageRatio > modelRatio)
+            {
+                letterbox.resizedHeight = kSpec.height;
+                letterbox.resizedWidth = static_cast<std::uint32_t>(static_cast<float>(letterbox.resizedHeight) /
+                                                                    imageRatio);
+            }
+            else
+            {
+                letterbox.resizedWidth = kSpec.width;
+                letterbox.resizedHeight = static_cast<std::uint32_t>(static_cast<float>(letterbox.resizedWidth) *
+                                                                     imageRatio);
+            }
+            letterbox.scaleX = static_cast<float>(letterbox.resizedWidth) /
+                               static_cast<float>(source.width);
+            letterbox.scaleY = static_cast<float>(letterbox.resizedHeight) /
+                               static_cast<float>(source.height);
+            letterbox.dstToSrc = {
+                1.0F / letterbox.scaleX,
+                0.0F,
+                0.0F,
+                0.0F,
+                1.0F / letterbox.scaleY,
+                0.0F};
+            return letterbox;
+        };
+
         // Decode anchor -> kotak + landmark, balik ke koordinat frame kamera, lalu NMS.
         // Padding letterbox ada di KANAN dan BAWAH, jadi cukup dibagi skala (tidak ada offset).
         std::vector<Common::FaceDetection> Decode(
@@ -245,7 +245,8 @@ namespace FaceRuntime::Scrfd
                     result.push_back(det);
                 }
             }
-            return NonMaxSuppression(std::move(result), options.nmsThreshold);
+            return NonMaxSuppression(std::move(result),
+                                     options.nmsThreshold);
         }
     }
 
