@@ -17,12 +17,4 @@ namespace FaceRuntime::Preprocess
     SimilarityTransform2D EstimateSimilarityTransform(
         std::array<Common::Point2f, 5> const &source,
         std::array<Common::Point2f, 5> const &target);
-
-    // Berapa persen piksel crop (dstWidth x dstHeight) yang, setelah dipetakan balik
-    // memakai dsttoSrc, jatuh DI LUAR frame sumber (srcWidth x srcHeight).
-    // Logikanya sama persis dengan penghitung OOB di pad_tensorize.hlsl, tetapi di CPU.
-    float ComputeOutOfBoundsRatio(
-        SimilarityTransform2D const &transform,
-        std::uint32_t dstWidth, std::uint32_t dstHeight,
-        std::uint32_t srcWidth, std::uint32_t srcHeight);
 }
