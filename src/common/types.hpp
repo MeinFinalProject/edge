@@ -10,8 +10,8 @@ namespace FaceRuntime::Common
         float y = 0.0F;
     };
 
-    // Kotak dengan format sudut kiri-atas (x1,y1)
-    // dan kanan-bawah (x2,y2), satuan piksel.
+    // Kotak dengan format top-left (topLeft.x, topLeft.y)
+    // dan bottom-right (bottomRight.x, bottomRight.y), satuan piksel.
     struct BoxXyxy
     {
         Point2f topLeft{};

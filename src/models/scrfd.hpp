@@ -45,17 +45,6 @@ namespace FaceRuntime::Scrfd
         std::array<float, 6> dstToSrc{}; // [m00 m01 m02 m10 m11 m12] = [1/scaleX 0 0 0 1/scaleY 0]
     };
 
-    // Satu wajah hasil SCRFD. SEMUA koordinat sudah dalam piksel FRAME KAMERA
-    // (bukan ruang 640x640), jadi bisa langsung dipakai alignment dan tracker.
-    struct FaceDetection
-    {
-        Common::BoxXyxy box;
-        float score = 0.0f;
-        // Urutan wajib: mata kiri, mata kanan, hidung, mulut kiri, mulut kanan
-        // ("kiri/kanan" menurut posisi di gambar, bukan menurut orangnya).
-        std::array<Common::Point2f, 5> landmarks;
-    };
-
     [[nodiscard]] Letterbox ComputeLetterbox(
         Preprocess::FrameSize source);
 
