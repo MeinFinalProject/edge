@@ -5,6 +5,73 @@
 
 namespace FaceRuntime::ArcFace
 {
+    namespace
+    {
+        // Matematika embedding
+        // ======================================================================
+
+        // Mengubah vektor embedding (misal 512 dimensi) menjadi Vektor Satuan (Unit Vector).
+        // Analogi Fisika: Mempertahankan "arah" identitas wajah, tapi menyeragamkan panjangnya menjadi tepat 1.0.
+        // Caranya dengan Teorema Pythagoras (L2 Norm): mengakarkan total kuadrat lalu membagikan setiap elemennya.
+        // Tujuan:
+        // - Menghilangkan bias kualitas gambar atau pencahayaan (yang membuat panjang vektor acak).
+        // - Syarat mutlak sebelum fungsi Dot() dijalankan agar hasilnya menjadi murni Cosine Similarity.
+        inline void L2Normalize(std::vector<float> &values)
+        {
+            if (values.empty())
+            {
+                throw std::runtime_error("L2Normalize: vektor kosong.");
+            }
+
+            // pythagoras
+            double sumSquares = 0.0;
+            for (float v : values)
+            {
+                if (!std::isfinite(v))
+                {
+                    throw std::runtime_error("L2Normalize: ada nilai bukan angka terhingga.");
+                }
+                sumSquares += static_cast<double>(v) * static_cast<double>(v);
+            }
+            const double norm = std::sqrt(sumSquares);
+            if (norm < 1e-9)
+            {
+                throw std::runtime_error("L2Normalize: norma nol.");
+            }
+            for (float &v : values)
+            {
+                v = static_cast<float>(v / norm);
+            }
+        }
+
+        // Menghitung kemiripan dua wajah menggunakan Dot Product (Perkalian Komponen).
+        // Karena vektor 'a' dan 'b' sudah dinormalisasi (panjang = 1.0), maka rumus geometrisnya:
+        // Dot = |A| * |B| * cos(θ) -> 1 * 1 * cos(θ) = cos(θ).
+        // Output otomatis menjadi Cosine Similarity (rentang -1.0 sampai 1.0).
+        //
+        // Interpretasi Output:
+        //  ~ 1.0 (Sudut 0°)   : Vektor sejajar, arah sama persis (Wajah sangat identik/orang yang sama).
+        //    0.0 (Sudut 90°)  : Vektor tegak lurus (Wajah tidak memiliki kemiripan sama sekali).
+        //  < 0.0 (Sudut >90°) : Vektor berlawanan (Wajah bertolak belakang secara matematis).
+        inline float Dot(
+            std::vector<float> const &a,
+            std::vector<float> const &b)
+        {
+            if (a.size() != b.size())
+            {
+                throw std::runtime_error("Dot: panjang vektor berbeda.");
+            }
+
+            double sum = 0.0;
+            for (std::size_t i = 0; i < a.size(); ++i)
+            {
+                sum += static_cast<double>(a[i]) *
+                       static_cast<double>(b[i]);
+            }
+            return static_cast<float>(sum);
+        }
+    }
+
     // ======================================================================
     // 3. Embedder
     // ======================================================================
@@ -48,7 +115,7 @@ namespace FaceRuntime::ArcFace
     {
         if (name.find(' ') != std::string::npos)
         {
-            throw std::invalid_argument("Nama tidak boleh mengandung spasi (format file berbasis spasi).");
+            throw std::invalid_argument("NRP tidak boleh kosong atau mengandung spasi.");
         }
         entries.push_back({std::move(name),
                            std::move(embedding)});
@@ -57,26 +124,17 @@ namespace FaceRuntime::ArcFace
     Match Gallery::match(std::vector<float> const &embedding) const
     {
         Match result;
-        std::vector<float> scores(entries.size(), -1.0F);
-        for (std::size_t i = 0; i < entries.size(); ++i)
+        for (auto const &entry : entries)
         {
-            if (entries[i].embedding.size() != embedding.size())
+            if (entry.embedding.size() != embedding.size())
             {
                 continue;
             }
-            scores[i] = Dot(entries[i].embedding, embedding); // keduanya satuan -> dot = cosine
-            if (scores[i] > result.similarity)
+            float const score = Dot(entry.embedding, embedding); // keduanya satuan -> dot = cosine
+            if (score > result.similarity)
             {
-                result.similarity = scores[i];
-                result.name = entries[i].name;
-            }
-        }
-        // Runner-up hanya dari nama BERBEDA: dua entri milik orang yang sama bukan pesaing.
-        for (std::size_t i = 0; i < entries.size(); ++i)
-        {
-            if (entries[i].name != result.name && scores[i] > result.runnerUpSimilarity)
-            {
-                result.runnerUpSimilarity = scores[i];
+                result.similarity = score;
+                result.nrp = entry.nrp;
             }
         }
         return result;
