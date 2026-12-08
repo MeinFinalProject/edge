@@ -1,0 +1,150 @@
+#pragma once
+// SELURUH alur satu frame: deteksi (SCRFD) -> tracking (ByteTrack) -> liveness (SPRT) -> identitas (ArcFace).
+// Tiap frame, tiap tracklet: tidak ada gerbang kualitas, tidak ada penundaan, tidak ada percobaan ulang.
+#include <array>
+#include <cstddef>
+#include <filesystem>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "capture/frame_source.hpp"
+#include "common/image.hpp"
+#include "common/types.hpp"
+#include "gpu/gpu_context.hpp"
+#include "vision/models/arcface.hpp"
+#include "vision/models/liveness.hpp"
+#include "vision/models/scrfd.hpp"
+#include "vision/preprocess/warp.hpp"
+#include "vision/tracking/byte_tracker.hpp"
+
+namespace FaceRuntime::Pipeline
+{
+    // Lokasi file model relatif terhadap folder models (di samping .exe).
+    inline constexpr char const *kScrfdModel = "insightface/buffalo_l/det_10g.onnx";
+    inline constexpr char const *kArcFaceModel = "insightface/buffalo_l/w600k_r50.onnx";
+    inline constexpr char const *kLivenessModel = "insightface/addons/liveness.onnx";
+    inline constexpr char const *kEmbeddingModelName = "w600k_r50"; // dicatat bersama embedding hasil daftar
+
+    // Pending    : liveness belum diputuskan (menunggu bukti dari frame berikutnya)
+    // Live       : lolos liveness, mencari identitas
+    // Identified : identitas terkunci (nrp terisi)
+    // Spoof      : gagal liveness, permanen untuk tracklet ini
+    enum class Status
+    {
+        Pending,
+        Live,
+        Identified,
+        Spoof
+    };
+
+    inline char const *ToString(Status status)
+    {
+        switch (status)
+        {
+        case Status::Pending:
+            return "Pending";
+        case Status::Live:
+            return "Live";
+        case Status::Identified:
+            return "Identified";
+        case Status::Spoof:
+            return "Spoof";
+        }
+        return "?";
+    }
+
+    // SEMUA parameter pipeline di satu tempat. Nilai bawaannya ada di struct
+    // masing-masing modul; untuk mengubah, cukup isi Config di sini, misalnya:
+    //   Pipeline::Config config;
+    //   config.detection.nmsThreshold = 0.5F;
+    //   FacePipeline pipeline(gpu, size, modelDir, config);
+    struct Config
+    {
+        Scrfd::Options detection;             // confidence threshold 0,10; NMS IoU threshold 0,40
+        Tracking::ByteTrackerConfig tracking; // high/low/new track threshold, match IoU, max lost frames
+        Liveness::SprtConfig sprt;            // alpha, beta, c (llrClip)
+        float acceptSimilarity = 0.40F;       // similarity threshold tau; yang dicocokkan = pemenang tertinggi di galeri
+    };
+
+    struct FaceResult
+    {
+        int trackletId = 0;
+        Common::BoxXyxy box;
+        Status status = Status::Pending;
+        std::string nrp;              // terisi bila Identified
+        float similarity = -1.0F;     // cosine terbaik pada pencocokan terakhir (-1 = belum pernah)
+        float liveScore = 0.0F;       // skor SPRT saat ini
+        bool newlyIdentified = false; // true HANYA di frame saat tracklet ini baru menjadi Identified
+        Common::ImageRgb8 evidence;   // crop 112x112 wajah yang dicocokkan; terisi hanya bila newlyIdentified
+    };
+
+    // Hasil satu pengambilan pose saat daftar wajah.
+    struct EnrollCapture
+    {
+        std::vector<float> embedding; // 512 angka, sudah L2-normalized
+        Common::FaceDetection face;   // wajah terbesar di frame (yang dipakai)
+        std::size_t facesInFrame = 0; // >1 berarti ada orang lain ikut masuk frame
+        Common::ImageRgb8 crop;       // crop 112x112 yang benar-benar masuk ArcFace
+        Common::ImageRgb8 frame;      // frame kamera utuh (RGB) untuk arsip
+    };
+
+    class FacePipeline
+    {
+    public:
+        FacePipeline(Gpu::GpuContext &gpu,
+                     Preprocess::FrameSize source,
+                     std::filesystem::path const &modelDir, // berisi insightface/buffalo_l dan insightface/addons
+                     Config config = {});
+        FacePipeline(FacePipeline const &) = delete;
+        FacePipeline &operator=(FacePipeline const &) = delete;
+
+        // Satu frame dari awal sampai akhir. Tidak menyentuh kamera: frame datang dari FrameSource mana pun.
+        [[nodiscard]] std::vector<FaceResult> process(Capture::Frame const &frame);
+
+        // Mode daftar: ambil wajah TERBESAR di frame, hitung embedding-nya, dan kembalikan bersama
+        // crop dan frame utuhnya. Tidak menambah apa pun ke galeri (itu tugas pemanggil + storage/).
+        // std::nullopt bila tidak ada wajah.
+        [[nodiscard]] std::optional<EnrollCapture> captureForEnrollment(Capture::Frame const &frame);
+
+        // Ganti galeri. Aman dipanggil dari thread lain (bagian 2: thread sinkronisasi mengunduh galeri
+        // baru); galeri benar-benar ditukar di awal process() berikutnya.
+        void replaceGallery(ArcFace::Gallery gallery);
+
+        [[nodiscard]] std::size_t gallerySize() const
+        {
+            return gallery_.size();
+        }
+
+    private:
+        // Keadaan verifikasi satu tracklet.
+        struct Verification
+        {
+            explicit Verification(Liveness::SprtConfig const &config) : sprt(config) {}
+
+            Liveness::Sprt sprt;
+            Status status = Status::Pending;
+            std::string nrp;
+            float similarity = -1.0F;
+        };
+
+        void observe(Gpu::Nv12Frame const &nv12,
+                     std::array<Common::Point2f, 5> const &landmarks,
+                     Verification &verification);
+
+        Gpu::GpuContext &gpu_;
+        Config config_;
+        Preprocess::WarpContext warp_;
+        Scrfd::Detector detector_;
+        Liveness::Classifier liveness_;
+        ArcFace::Embedder arcFace_;
+        Preprocess::WarpPreprocessor frameImage_; // frame utuh -> RGB, hanya untuk foto saat daftar
+        Tracking::ByteTracker tracker_;
+        ArcFace::Gallery gallery_;
+        std::unordered_map<int, Verification> verifications_;
+
+        std::mutex galleryMutex_;
+        std::optional<ArcFace::Gallery> pendingGallery_;
+    };
+}

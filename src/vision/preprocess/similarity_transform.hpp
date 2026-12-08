@@ -1,0 +1,20 @@
+#pragma once
+#include <array>
+#include "common/types.hpp"
+
+namespace FaceRuntime::Preprocess
+{
+    // Matriks 2x3 yang disimpan sebagai 6 float (row-major):
+    //   [ m0 m1 m2 ]      x' = m0*x + m1*y + m2
+    //   [ m3 m4 m5 ]      y' = m3*x + m4*y + m5
+    struct SimilarityTransform2D
+    {
+        std::array<float, 6> srctoDst{};
+        std::array<float, 6> dsttoSrc{};
+        float rmse = 0.0F;
+    };
+
+    SimilarityTransform2D EstimateSimilarityTransform(
+        std::array<Common::Point2f, 5> const &source,
+        std::array<Common::Point2f, 5> const &target);
+}

@@ -5,97 +5,121 @@ project(FaceRuntime LANGUAGES CXX)
 find_program(FXC_EXECUTABLE fxc REQUIRED)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
-set(SHADER_HEADERS
-    ${CMAKE_CURRENT_BINARY_DIR}/generated/scrfd_tensorize.h
-    ${CMAKE_CURRENT_BINARY_DIR}/generated/pad_tensorize.h
-    ${CMAKE_CURRENT_BINARY_DIR}/generated/arcface_tensorize.h
-)
+# Sumber TUNGGAL ukuran thread group: diteruskan ke fxc (/D GROUP) dan ke C++ (FACE_GROUP_SIZE).
+set(GROUP_SIZE 16)
 
-add_custom_command(
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/scrfd_tensorize.h
-    COMMAND ${FXC_EXECUTABLE} /nologo /T cs_5_0 /E main /O3
-            /I ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess
-            /Fh ${CMAKE_CURRENT_BINARY_DIR}/generated/scrfd_tensorize.h
-            /Vn g_scrfd_tensorize
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/scrfd_tensorize.hlsl
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/scrfd_tensorize.hlsl
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/nv12_helpers.hlsl
-    VERBATIM
-)
+# Folder shader sekarang di src/vision/preprocess (dulu src/preprocess).
+set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/vision/preprocess)
 
-add_custom_command(
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/pad_tensorize.h
-    COMMAND ${FXC_EXECUTABLE} /nologo /T cs_5_0 /E main /O3
-            /I ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess
-            /Fh ${CMAKE_CURRENT_BINARY_DIR}/generated/pad_tensorize.h
-            /Vn g_pad_tensorize
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/pad_tensorize.hlsl
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/pad_tensorize.hlsl
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/nv12_helpers.hlsl
-    VERBATIM
-)
+# ---------------------------------------------------------------------------
+# 1) HLSL -> header C++ (array byte) dengan fxc.exe milik Windows SDK
+#    add_hlsl_header(warp_tensorize) -> generated/warp_tensorize.h berisi `const BYTE g_warp_tensorize[]`
+# ---------------------------------------------------------------------------
+function(add_hlsl_header name)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/generated/${name}.h)
+    add_custom_command(
+        OUTPUT ${out}
+        COMMAND ${FXC_EXECUTABLE} /nologo /T cs_5_0 /E main /O3 /D GROUP=${GROUP_SIZE}
+                /I ${SHADER_DIR}
+                /Fh ${out} /Vn g_${name}
+                ${SHADER_DIR}/${name}.hlsl
+        DEPENDS ${SHADER_DIR}/${name}.hlsl
+                ${SHADER_DIR}/nv12_helpers.hlsl
+        VERBATIM
+    )
+    set(SHADER_HEADERS ${SHADER_HEADERS} ${out} PARENT_SCOPE)
+endfunction()
 
-add_custom_command(
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/arcface_tensorize.h
-    COMMAND ${FXC_EXECUTABLE} /nologo /T cs_5_0 /E main /O3
-            /I ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess
-            /Fh ${CMAKE_CURRENT_BINARY_DIR}/generated/arcface_tensorize.h
-            /Vn g_arcface_tensorize
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/arcface_tensorize.hlsl
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/arcface_tensorize.hlsl
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/preprocess/nv12_helpers.hlsl
-    VERBATIM
-)
+add_hlsl_header(warp_tensorize)
 
-add_executable(FaceRuntime 
-    src/main.cpp
-    src/camera/camera.cpp
-    src/gpu/nv12_bridge.cpp
+# ---------------------------------------------------------------------------
+# 2) face_core: semua kode kecuali main (urutan mengikuti lapisan: common -> capture -> gpu -> vision -> storage)
+# ---------------------------------------------------------------------------
+add_library(face_core STATIC
+    # common: alat bantu umum
+    src/common/image_io.cpp
+
+    # capture: mendapatkan frame (kamera live, rekam, replay)
+    src/capture/camera.cpp
+    src/capture/frame_source.cpp
+    src/capture/camera_source.cpp
+    src/capture/raw_video.cpp
+
+    # gpu: D3D12 dasar
     src/gpu/gpu_context.cpp
+    src/gpu/nv12_bridge.cpp
     src/gpu/command_recorder.cpp
     src/gpu/compute_kernel.cpp
     src/gpu/tensor_buffer.cpp
-    src/inference/onnx_model.cpp
-    src/inference/scrfd_detector.cpp
-    src/inference/scrfd_postprocess.cpp
-    src/preprocess/similarity_transform.cpp
-    src/preprocess/preprocess_contracts.cpp
-    src/preprocess/pad_preprocessor.cpp
-    src/inference/liveness_classifier.cpp
-    src/tracking/byte_tracker.cpp
+
+    # vision: prapemrosesan, model, tracking, pipeline
+    src/vision/preprocess/similarity_transform.cpp
+    src/vision/preprocess/warp.cpp
+    src/vision/models/onnx_model.cpp
+    src/vision/models/scrfd.cpp
+    src/vision/models/liveness.cpp
+    src/vision/models/arcface.cpp
+    src/vision/tracking/byte_tracker.cpp
+    src/vision/pipeline.cpp
+
+    # storage: data lokal (sekarang folder daftar wajah; bagian 2: SQLite + outbox)
+    src/storage/enrollment_store.cpp
 )
 
-target_compile_features(FaceRuntime PRIVATE cxx_std_20)
+target_compile_features(face_core PUBLIC cxx_std_20)
 
-target_link_libraries(FaceRuntime PRIVATE
+target_link_libraries(face_core PUBLIC
     d3d11.lib
     d3d12.lib
     dxgi.lib
-    strmiids 
-    ole32 
+    strmiids
+    ole32
     oleaut32
+    windowscodecs   # WIC: simpan PNG/JPEG
 )
 
 add_custom_target(preprocess_shaders DEPENDS ${SHADER_HEADERS})
-add_dependencies(FaceRuntime preprocess_shaders)
-target_sources(FaceRuntime PRIVATE ${SHADER_HEADERS})
+add_dependencies(face_core preprocess_shaders)
+target_sources(face_core PRIVATE ${SHADER_HEADERS})
 
-target_include_directories(FaceRuntime PRIVATE 
-"${CMAKE_CURRENT_SOURCE_DIR}/src"
-"${CMAKE_CURRENT_BINARY_DIR}/generated"
+target_include_directories(face_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated"
 )
 
-target_compile_definitions(FaceRuntime PRIVATE 
-    WIN32_LEAN_AND_MEAN 
+target_compile_definitions(face_core PUBLIC
+    WIN32_LEAN_AND_MEAN
     NOMINMAX
     UNICODE
     _UNICODE
+    FACE_GROUP_SIZE=${GROUP_SIZE}
+    # Folder data (daftar wajah, rekaman, hasil) = <folder proyek>/data, DI LUAR build/.
+    # Bisa diganti saat menjalankan dengan variabel lingkungan FACE_DATA_DIR.
+    FACE_DEFAULT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
 )
 
-# Perintah ini dieksekusi secara otomatis setiap kali FaceRuntime selesai di-build
+# MSVC: baca file sumber sebagai UTF-8 (komentar berbahasa Indonesia aman).
+if(MSVC)
+    target_compile_options(face_core PUBLIC /utf-8)
+endif()
+
+# ---------------------------------------------------------------------------
+# 3) Program
+# ---------------------------------------------------------------------------
+add_executable(FaceRuntime
+    src/app/main.cpp
+    src/app/console.cpp
+    src/app/enroll_mode.cpp
+    src/app/record_mode.cpp
+    src/app/run_mode.cpp
+    src/app/results_csv.cpp
+)
+target_link_libraries(FaceRuntime PRIVATE face_core)
+
+# Salin folder models/ ke samping FaceRuntime.exe setiap build.
 add_custom_command(TARGET FaceRuntime POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${CMAKE_CURRENT_SOURCE_DIR}/models"
-    "$<TARGET_FILE_DIR:FaceRuntime>/models"
-    COMMENT "Mengopi folder models ke direktori output executable..."
+            "${CMAKE_CURRENT_SOURCE_DIR}/models"
+            "$<TARGET_FILE_DIR:FaceRuntime>/models"
+    COMMENT "Mengopi folder models ke direktori output..."
 )

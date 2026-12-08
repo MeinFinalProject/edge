@@ -28,8 +28,8 @@ namespace FaceRuntime::Gpu
         {
             return bytes;
         }
-
-        // DEBUG SAJA: salin isi tensor ke CPU (lambat, memblokir). Untuk dump & verifikasi.
+        // Salin isi tensor ke CPU (lambat, memblokir GPU sampai selesai). Dipakai mode daftar
+        // (foto pose) dan bukti foto saat Identified
         [[nodiscard]] std::vector<float> readbackToCpu(
             GpuContext &gpu) const;
 

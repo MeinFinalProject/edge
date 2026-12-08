@@ -39,21 +39,32 @@ namespace FaceRuntime::Gpu
         winmlTensor = unknownTensor.as<winrt::Windows::AI::MachineLearning::TensorFloat>();
     }
 
-    // debug: salin isi tensor ke CPU (lambat, memblokir).
-    // Untuk dump & verifikasi.
     std::vector<float> TensorBuffer::readbackToCpu(GpuContext &gpu) const
     {
+        // Buffer READBACK = memori yang bisa dibaca CPU. GPU menyalin tensor ke sana.
         auto readback = CreateBuffer(
-            gpu.device(), bytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
+            gpu.device(),
+            bytes,
+            D3D12_HEAP_TYPE_READBACK,
+            D3D12_RESOURCE_STATE_COPY_DEST);
 
         CommandRecorder recorder(gpu);
         auto *commandList = recorder.begin();
         D3D12_RESOURCE_BARRIER toCopy = TransitionBarrier(
-            buffer.get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            buffer.get(),
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+            D3D12_RESOURCE_STATE_COPY_SOURCE);
         commandList->ResourceBarrier(1, &toCopy);
-        commandList->CopyBufferRegion(readback.get(), 0, buffer.get(), 0, bytes);
+        commandList->CopyBufferRegion(readback.get(),
+                                      0,
+                                      buffer.get(),
+                                      0,
+                                      bytes);
+
         D3D12_RESOURCE_BARRIER toUav = TransitionBarrier(
-            buffer.get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            buffer.get(),
+            D3D12_RESOURCE_STATE_COPY_SOURCE,
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         commandList->ResourceBarrier(1, &toUav);
         recorder.submitAndWait();
 
@@ -62,7 +73,7 @@ namespace FaceRuntime::Gpu
         void *mapped = nullptr;
         winrt::check_hresult(readback->Map(0, &readRange, &mapped));
         std::memcpy(result.data(), mapped, bytes);
-        D3D12_RANGE writtenRange{0, 0}; // CPU tidak menulis apa pun
+        D3D12_RANGE writtenRange{0, 0}; // CPU tidak menulis apa pun, jadi beri tahu driver bahwa tidak ada data yang valid untuk dikembalikan ke GPU.
         readback->Unmap(0, &writtenRange);
         return result;
     }
