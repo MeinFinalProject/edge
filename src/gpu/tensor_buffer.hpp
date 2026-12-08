@@ -29,10 +29,6 @@ namespace FaceRuntime::Gpu
             return bytes;
         }
 
-        // DEBUG SAJA: salin isi tensor ke CPU (lambat, memblokir). Untuk dump & verifikasi.
-        [[nodiscard]] std::vector<float> readbackToCpu(
-            GpuContext &gpu) const;
-
     private:
         std::array<std::int64_t, 4> shape;
         std::uint64_t bytes = 0;

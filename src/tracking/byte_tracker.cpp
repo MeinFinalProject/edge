@@ -48,7 +48,7 @@ namespace FaceRuntime::Tracking
             Lost
         };
 
-        struct Track
+        struct TrackletState
         {
             int id = 0;
             State state = State::Tracked;
@@ -550,7 +550,7 @@ namespace FaceRuntime::Tracking
     struct ByteTracker::Impl
     {
         ByteTrackerConfig config;
-        std::vector<Track> tracks; // semua track yang masih hidup (Tracked atau Lost)
+        std::vector<TrackletState> tracklets; // semua track yang masih hidup (Tracked atau Lost)
         int frameId = 0;
         int nextId = 1;
 
@@ -578,7 +578,7 @@ namespace FaceRuntime::Tracking
             // Iterasi Baris: Ambil prediksi kotak masa depan (dari Kalman Filter) milik orang ke-i
             for (std::size_t i = 0; i < trackIdx.size(); ++i)
             {
-                const auto trackBox = tracks[trackIdx[i]].box();
+                const auto trackBox = tracklets[trackIdx[i]].box();
                 // Iterasi Kolom: Ambil kotak deteksi wajah nyata milik orang ke-j dari AI
                 for (std::size_t j = 0; j < detIdx.size(); ++j)
                 {
@@ -601,7 +601,7 @@ namespace FaceRuntime::Tracking
             return cost;
         };
 
-        void ApplyMatch(Track &t,
+        void ApplyMatch(TrackletState &t,
                         Common::FaceDetection const &det,
                         int detectionIndex)
         {
@@ -630,9 +630,9 @@ namespace FaceRuntime::Tracking
 
             // 2) Pisahkan track: unconfirmed (baru, belum terbukti) dan pool (Tracked+Lost).
             std::vector<int> unconfirmed, pool;
-            for (int i = 0; i < static_cast<int>(tracks.size()); ++i)
+            for (int i = 0; i < static_cast<int>(tracklets.size()); ++i)
             {
-                if (tracks[i].state == State::Tracked && !tracks[i].activated)
+                if (tracklets[i].state == State::Tracked && !tracklets[i].activated)
                     unconfirmed.push_back(i);
                 else
                     pool.push_back(i);
@@ -642,12 +642,12 @@ namespace FaceRuntime::Tracking
             // Track Lost: kecepatan tinggi di-nol-kan.
             for (int idx : pool)
             {
-                if (tracks[idx].state != State::Tracked)
-                    tracks[idx].kalman.mean[7] = 0.0;
-                KalmanPredict(tracks[idx].kalman);
+                if (tracklets[idx].state != State::Tracked)
+                    tracklets[idx].kalman.mean[7] = 0.0;
+                KalmanPredict(tracklets[idx].kalman);
             }
 
-            std::vector<char> removedFlag(tracks.size(), false);
+            std::vector<char> removedFlag(tracklets.size(), false);
 
             // 4) Asosiasi tahap 1: pool vs deteksi skor tinggi.
             auto first = LinearAssignment(
@@ -655,12 +655,12 @@ namespace FaceRuntime::Tracking
                 static_cast<int>(pool.size()), static_cast<int>(high.size()),
                 config.matchThreshold);
             for (auto const &[r, c] : first.matches)
-                ApplyMatch(tracks[pool[r]], dets[high[c]], high[c]);
+                ApplyMatch(tracklets[pool[r]], dets[high[c]], high[c]);
 
             // 5) Asosiasi tahap 2: track berstatus Tracked yang tersisa vs deteksi skor rendah.
             std::vector<int> leftoverTracked;
             for (int r : first.unmatchedRows)
-                if (tracks[pool[r]].state == State::Tracked)
+                if (tracklets[pool[r]].state == State::Tracked)
                     leftoverTracked.push_back(pool[r]);
 
             auto second = LinearAssignment(
@@ -668,9 +668,9 @@ namespace FaceRuntime::Tracking
                 static_cast<int>(leftoverTracked.size()), static_cast<int>(low.size()),
                 config.lowMatchThreshold);
             for (auto const &[r, c] : second.matches)
-                ApplyMatch(tracks[leftoverTracked[r]], dets[low[c]], low[c]);
+                ApplyMatch(tracklets[leftoverTracked[r]], dets[low[c]], low[c]);
             for (int r : second.unmatchedRows)
-                tracks[leftoverTracked[r]].state = State::Lost; // tidak ketemu = hilang sementara
+                tracklets[leftoverTracked[r]].state = State::Lost; // tidak ketemu = hilang sementara
 
             // 6) Track unconfirmed vs deteksi skor tinggi yang belum terpakai.
             std::vector<int> remainingHigh;
@@ -682,18 +682,18 @@ namespace FaceRuntime::Tracking
                 static_cast<int>(unconfirmed.size()), static_cast<int>(remainingHigh.size()),
                 config.unconfirmedMatchThreshold);
             for (auto const &[r, c] : third.matches)
-                ApplyMatch(tracks[unconfirmed[r]], dets[remainingHigh[c]], remainingHigh[c]);
+                ApplyMatch(tracklets[unconfirmed[r]], dets[remainingHigh[c]], remainingHigh[c]);
             for (int r : third.unmatchedRows)
                 removedFlag[unconfirmed[r]] = true; // track baru yang tak terbukti = buang
 
             // 7) Deteksi skor tinggi yang tetap tak terpakai -> track baru.
-            std::vector<Track> fresh;
+            std::vector<TrackletState> fresh;
             for (int c : third.unmatchedCols)
             {
                 const int detIndex = remainingHigh[c];
                 if (dets[detIndex].score < config.newTrackThreshold)
                     continue;
-                Track t;
+                TrackletState t;
                 t.id = nextId++;
                 t.state = State::Tracked;
                 t.activated = (frameId == 1); // frame pertama langsung terkonfirmasi
@@ -705,36 +705,36 @@ namespace FaceRuntime::Tracking
             }
 
             // 8) Buang track Lost yang terlalu lama hilang.
-            for (int i = 0; i < static_cast<int>(tracks.size()); ++i)
+            for (int i = 0; i < static_cast<int>(tracklets.size()); ++i)
             {
-                if (tracks[i].state == State::Lost &&
-                    frameId - tracks[i].lastFrame > config.maxFrameAge)
+                if (tracklets[i].state == State::Lost &&
+                    frameId - tracklets[i].lastFrame > config.maxFrameAge)
                     removedFlag[i] = true;
             }
 
             // 9) Rapikan penyimpanan + kumpulkan hasil.
-            std::vector<Track> survivors;
-            for (int i = 0; i < static_cast<int>(tracks.size()); ++i)
+            std::vector<TrackletState> survivors;
+            for (int i = 0; i < static_cast<int>(tracklets.size()); ++i)
             {
                 if (removedFlag[i])
-                    result.removedIds.push_back(tracks[i].id);
+                    result.removedIds.push_back(tracklets[i].id);
                 else
-                    survivors.push_back(tracks[i]);
+                    survivors.push_back(tracklets[i]);
             }
             for (auto &t : fresh)
                 survivors.push_back(t);
-            tracks = std::move(survivors);
+            tracklets = std::move(survivors);
 
-            for (auto const &t : tracks)
+            for (auto const &t : tracklets)
             {
                 if (t.state == State::Tracked && t.activated && t.lastFrame == frameId)
                 {
-                    TrackedFace out;
-                    out.trackId = t.id;
+                    Tracklet out;
+                    out.id = t.id;
                     out.box = t.box();
                     out.score = t.score;
                     out.detectionIndex = t.lastDetection;
-                    result.active.push_back(out);
+                    result.tracklets.push_back(out);
                 }
             }
             return result;

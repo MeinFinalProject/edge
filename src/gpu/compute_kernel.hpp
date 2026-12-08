@@ -11,7 +11,6 @@ namespace FaceRuntime::Gpu
     //   t0,t1  : SRV NV12 (Y dan UV)            -> descriptor table   (root param 0)
     //   b0     : konstanta (N x 32-bit)          -> root constants     (root param 1)
     //   u0     : tensor output                   -> root UAV           (root param 2)
-    //   u1     : (opsional) counter OOB          -> root UAV           (root param 3)
     //   s0     : sampler linear + clamp          -> static sampler
     class ComputeKernel
     {

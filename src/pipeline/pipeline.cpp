@@ -103,16 +103,9 @@ namespace FaceRuntime::Pipeline
     {
     }
 
-    void FacePipeline::printModelSignatures() const
+    FacePipeline::TrackSlot &FacePipeline::slotFor(int trackletId)
     {
-        detector_.printModelSignature();
-        liveness_.printModelSignature();
-        arcFace_.printModelSignature();
-    }
-
-    FacePipeline::TrackSlot &FacePipeline::slotFor(int trackId)
-    {
-        return slots_.try_emplace(trackId, config_.decision, llr_).first->second;
+        return slots_.try_emplace(trackletId, config_.decision, llr_).first->second;
     }
 
     float FacePipeline::outOfBoundsRatio(Preprocess::SimilarityTransform2D const &transform,
@@ -141,9 +134,9 @@ namespace FaceRuntime::Pipeline
         // Maksimal SATU observasi per frame: track yang masih butuh bukti dan sudah waktunya,
         // dengan pose paling frontal (RMSE terkecil).
         Candidate best;
-        for (auto const &track : tracked.active)
+        for (auto const &track : tracked.tracklets)
         {
-            TrackSlot &slot = slotFor(track.trackId);
+            TrackSlot &slot = slotFor(track.trackletId);
             slot.decision.tick(frameIndex_);
 
             if (track.detectionIndex < 0 || track.detectionIndex >= static_cast<int>(detections.size()))
@@ -169,23 +162,23 @@ namespace FaceRuntime::Pipeline
             if (best.slot == nullptr || pose.rmse < best.rmse)
             {
                 best.slot = &slot;
-                best.trackId = track.trackId;
+                best.trackletId = track.trackletId;
                 best.face = &face;
                 best.rmse = pose.rmse;
             }
         }
         if (best.slot != nullptr)
         {
-            observe(nv12, *best.face, best.trackId, *best.slot);
+            observe(nv12, *best.face, best.trackletId, *best.slot);
         }
 
         std::vector<FaceResult> results;
-        results.reserve(tracked.active.size());
-        for (auto const &track : tracked.active)
+        results.reserve(tracked.tracklets.size());
+        for (auto const &track : tracked.tracklets)
         {
-            TrackDecision const &decision = slotFor(track.trackId).decision;
+            TrackDecision const &decision = slotFor(track.trackletId).decision;
             FaceResult result;
-            result.trackId = track.trackId;
+            result.trackletId = track.trackletId;
             result.box = track.box;
             result.status = decision.status();
             result.name = decision.name();
@@ -202,13 +195,13 @@ namespace FaceRuntime::Pipeline
     // Satu observasi untuk satu track: liveness (kalau masih Pending) atau ArcFace (kalau sudah Live).
     void FacePipeline::observe(Gpu::Nv12Frame const &nv12,
                                Common::FaceDetection const &face,
-                               int trackId,
+                               int trackletId,
                                TrackSlot &slot)
     {
         slot.nextObservationFrame = frameIndex_ + config_.observeEveryNFrames;
 
         std::ostringstream line;
-        line << std::fixed << std::setprecision(3) << "f=" << frameIndex_ << " t=" << trackId << ' ';
+        line << std::fixed << std::setprecision(3) << "f=" << frameIndex_ << " t=" << trackletId << ' ';
 
         if (recording_.is_open() || slot.decision.wantsLiveness())
         {
@@ -230,7 +223,7 @@ namespace FaceRuntime::Pipeline
             const float p = liveness_.realProbability(nv12, transform);
             if (recording_.is_open())
             {
-                recording_ << "r_" << recordingStem_ << "_t" << trackId << ',' << recordingLabel_ << ','
+                recording_ << "r_" << recordingStem_ << "_t" << trackletId << ',' << recordingLabel_ << ','
                            << frameIndex_ << ',' << p << '\n';
                 if (config_.trace != nullptr)
                 {

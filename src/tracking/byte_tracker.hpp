@@ -16,9 +16,9 @@ namespace FaceRuntime::Tracking
         int maxFrameAge = 30;                   // jumlah frame tanpa deteksi sebelum track dihapus
     };
 
-    struct TrackedFace
+    struct Tracklet
     {
-        int trackId = 0;
+        int id = 0;
         Common::BoxXyxy box; // posisi setelah dihaluskan Kalman (piksel frame kamera)
         float score = 0.0F;
         int detectionIndex = -1; // index di vector deteksi frame ini (untuk ambil landmark)
@@ -26,8 +26,8 @@ namespace FaceRuntime::Tracking
 
     struct TrackerResult
     {
-        std::vector<TrackedFace> active;
-        std::vector<int> removedIds; // trackId yang dihapus karena terlalu lama tanpa deteksi
+        std::vector<Tracklet> tracklets; // Track yang masih hidup (Tracked) di frame ini
+        std::vector<int> removedIds;     // id tracklet yang berakhir karena terlalu lama tanpa deteksi
     };
 
     class ByteTracker

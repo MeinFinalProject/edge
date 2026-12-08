@@ -11,7 +11,6 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include <winrt/Windows.Media.Capture.Frames.h>
 #include "../common/types.hpp"
 #include "../gpu/gpu_context.hpp"
 #include "../gpu/nv12_bridge.hpp"
@@ -24,57 +23,6 @@
 
 namespace FaceRuntime::Pipeline
 {
-    using MediaFrameReference = winrt::Windows::Media::Capture::Frames::MediaFrameReference;
-
-    // ======================================================================
-    // 1. FrameLease
-    // ======================================================================
-    // Tiket frame kamera. Tekstur kamera baru boleh dikembalikan ke kamera (Close) SETELAH semua kerja
-    // GPU yang membaca teksturnya selesai. RAII membuat urutan itu otomatis benar di semua jalur,
-    // termasuk saat terjadi exception: destruktor menunggu GPU idle, lalu menutup tiket.
-    class FrameLease
-    {
-    public:
-        FrameLease(Gpu::GpuContext &gpu,
-                   MediaFrameReference frame)
-            : gpu(gpu),
-          frame_(std::move(frame))
-        {
-        }
-
-        ~FrameLease()
-        {
-            try
-            {
-                gpu.waitIdle();
-            }
-            catch (...)
-            {
-            }
-            try
-            {
-                if (frame_)
-                {
-                    frame_.Close();
-                }
-            }
-            catch (...)
-            {
-            }
-        }
-
-        FrameLease(FrameLease const &) = delete;
-        FrameLease &operator=(FrameLease const &) = delete;
-
-        [[nodiscard]] MediaFrameReference const &frame() const
-        {
-            return frame_;
-        }
-
-    private:
-        Gpu::GpuContext &gpu;
-        MediaFrameReference frame_;
-    };
 
     // ======================================================================
     // 2. TrackDecision
@@ -84,9 +32,7 @@ namespace FaceRuntime::Pipeline
         Pending,    // liveness belum diputuskan
         Live,       // lolos liveness, identitas belum diputuskan
         Identified, // identitas terkunci
-        Unknown,    // asli, tapi tidak ada yang cocok (coba lagi setelah cooldown)
         Spoof,      // PERMANEN untuk track ini
-        Undecided   // bukti liveness tak cukup sampai batas (coba lagi setelah cooldown)
     };
 
     inline char const *ToString(TrackStatus status)
@@ -99,12 +45,8 @@ namespace FaceRuntime::Pipeline
             return "Live";
         case TrackStatus::Identified:
             return "Identified";
-        case TrackStatus::Unknown:
-            return "Unknown";
         case TrackStatus::Spoof:
             return "Spoof";
-        case TrackStatus::Undecided:
-            return "Undecided";
         }
         return "?";
     }
@@ -112,10 +54,7 @@ namespace FaceRuntime::Pipeline
     struct DecisionConfig
     {
         Liveness::SprtConfig sprt;
-        float acceptSimilarity = 0.40F; // cosine minimal -> TUNING dari data
-        float minMargin = 0.05F;        // selisih ke orang lain terdekat -> TUNING
-        int maxEmbeddings = 3;          // embedding yang dirata-rata sebelum menyerah (Unknown)
-        int retryCooldownFrames = 45;   // jeda sebelum Undecided/Unknown dicoba lagi
+        float acceptSimilarity = 0.40F; // cosine minimal
     };
 
     // keputusan per track (liveness SPRT -> identitas); murni angka, tanpa GPU
@@ -264,48 +203,14 @@ namespace FaceRuntime::Pipeline
         std::int64_t settledAt_ = 0;
     };
 
-    // 3. FacePipeline
-    // ======================================================================
-    struct FacePipelineConfig
-    {
-        float minDetectionScore = 0.60F; // deteksi di bawah ini tidak dipakai sebagai observasi
-        float maxPoseRmse = 8.0F;        // "cukup frontal": RMSE landmark terhadap template ArcFace
-        float maxOobRatio = 0.30F;       // maks. bagian crop yang keluar frame (observasi valid)
-        int observeEveryNFrames = 3;     // jarak antar-observasi per track (menurunkan korelasi)
-        DecisionConfig decision;         // SPRT + ambang identitas + cooldown
-        std::ostream *trace = nullptr;   // bila diisi, satu baris jejak per observasi
-    };
-
     struct FaceResult
     {
-        int trackId = 0;
+        int trackletId = 0;
         Common::BoxXyxy box;
         TrackStatus status = TrackStatus::Pending;
-        std::string name = "Unknown";
-        float similarity = -1.0F;      // cosine terbaik ke galeri (-1 bila belum ada)
-        float margin = -1.0F;          // selisih ke orang lain terdekat
-        float liveProbability = -1.0F; // observasi liveness terakhir (-1 bila belum ada)
-        float sprtSum = 0.0F;          // akumulasi LLR saat ini
-        int livenessObservations = 0;
-    };
-
-    struct EnrollResult
-    {
-        bool added = false;
-        std::string message;
-    };
-
-    struct CheckItem
-    {
-        std::string name;
-        bool ok = false;
-        std::string detail;
-    };
-
-    struct SelfTestReport
-    {
-        bool faceFound = false; // false: belum ada wajah yang layak, coba frame berikutnya
-        std::vector<CheckItem> items;
+        std::string nrp;
+        float similarity = -1.0F; // cosine terbaik ke galeri (-1 bila belum ada)
+        float liveScore = 0.0F;
     };
 
     class FacePipeline
@@ -313,8 +218,8 @@ namespace FaceRuntime::Pipeline
     public:
         FacePipeline(Gpu::GpuContext &gpu,
                      Preprocess::FrameSize source,
-                     std::filesystem::path const &modelDir, // berisi insightface/...
-                     FacePipelineConfig config = {});
+                     std::filesystem::path const &modelDir,
+                     FacePipelineConfig config);
         FacePipeline(FacePipeline const &) = delete;
         FacePipeline &operator=(FacePipeline const &) = delete;
 
@@ -327,21 +232,6 @@ namespace FaceRuntime::Pipeline
         EnrollResult enroll(
             MediaFrameReference frame,
             std::string const &name);
-
-        // Mode rekam untuk kalibrasi liveness: tiap observasi valid ditulis "seq,label,frame,p";
-        // keputusan SPRT dimatikan selama merekam. label: 1 = wajah asli, 0 = spoof.
-        void startLivenessRecording(
-            std::filesystem::path const &csvPath,
-            int label);
-
-        void stopLivenessRecording();
-
-        // UJI AKHIR sekali jalan: memeriksa seluruh rantai pada SATU frame (tensor tiap model,
-        // landmark, gerbang, liveness, ArcFace, galeri). Bila `dumpDirectory` diisi, tensor ditulis
-        // sebagai scrfd.bin, pad.bin, arc.bin ke folder itu (untuk tools/tensor_to_png.py).
-        [[nodiscard]] SelfTestReport selfTest(
-            MediaFrameReference frame,
-            std::filesystem::path const &dumpDirectory = {});
 
         void printModelSignatures() const;
 
@@ -367,19 +257,18 @@ namespace FaceRuntime::Pipeline
         struct Candidate
         {
             TrackSlot *slot = nullptr;
-            int trackId = 0;
+            int trackletId = 0;
             Common::FaceDetection const *face = nullptr;
             float rmse = 0.0F;
         };
 
-        TrackSlot &slotFor(int trackId);
-        void observe(Gpu::Nv12Frame const &nv12, Common::FaceDetection const &face, int trackId, TrackSlot &slot);
+        TrackSlot &slotFor(int trackletId);
+        void observe(Gpu::Nv12Frame const &nv12, Common::FaceDetection const &face, int trackletId, TrackSlot &slot);
         [[nodiscard]] float outOfBoundsRatio(Preprocess::SimilarityTransform2D const &transform,
                                              Preprocess::TensorSpec const &spec) const;
 
         Gpu::GpuContext &gpu_;
         Preprocess::FrameSize source_;
-        FacePipelineConfig config_;
 
         Gpu::Nv12Bridge bridge_;
         Preprocess::WarpContext warp_;
@@ -394,9 +283,5 @@ namespace FaceRuntime::Pipeline
 
         std::unordered_map<int, TrackSlot> slots_;
         std::int64_t frameIndex_ = 0;
-
-        std::ofstream recording_;
-        int recordingLabel_ = 0;
-        std::string recordingStem_;
     };
 }

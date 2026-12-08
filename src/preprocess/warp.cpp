@@ -25,10 +25,10 @@ namespace FaceRuntime::Preprocess
             std::uint32_t srcHeight;
             std::uint32_t dstWidth;
             std::uint32_t dstHeight;
-            float m00, m01, m02; // baris 1 matriks dst -> src
-            float m10, m11, m12; // baris 2
-            float normScale;
-            float normBias;
+            float m00, m01, m02;     // baris 1 matriks dst -> src
+            float m10, m11, m12;     // baris 2
+            float normScale;         // skala pengali piksel [0.0 .. 255.0]
+            float normBias;          // pergeseran offset (bias) nilai piksel setelah dikali normScale
             std::uint32_t oobMode;   // OobMode
             std::uint32_t reserved0; // padding ke 16 DWORD: cbuffer HLSL dibulatkan ke kelipatan 16 byte,
             std::uint32_t reserved1; // jadi root constants dibuat selebar itu agar ukurannya persis sama

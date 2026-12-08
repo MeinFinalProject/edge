@@ -2,7 +2,6 @@
 // SEMUA yang dibutuhkan liveness ada di file ini dan liveness.cpp:
 //   1. kSpec, kTemplate     resep tensor input (crop 80x80) dan template 5 landmark
 //   2. Classifier           crop wajah -> [WinML] -> probabilitas "wajah asli" (satu observasi)
-//   3. LlrTable, SprtAccumulator   dari banyak observasi -> keputusan Live / Spoof / Undecided
 //                                  (SPRT: akumulasi Log-Likelihood Ratio, berhenti adaptif)
 #include <algorithm>
 #include <array>

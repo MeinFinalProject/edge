@@ -33,6 +33,9 @@ namespace FaceRuntime
 
         void start();
         void stop() noexcept;
+        uint64_t publishedCount() const noexcept;
+        uint64_t droppedCount() const noexcept;
+
         [[nodiscard]] winrt::Windows::Media::Capture::Frames::MediaFrameReference
         waitForFrame(
             std::chrono::milliseconds timeout);

@@ -411,6 +411,16 @@ namespace FaceRuntime
         }
     }
 
+    uint64_t Camera::publishedCount() const noexcept
+    {
+        return impl_->mailbox.publishedCount();
+    }
+
+    uint64_t Camera::droppedCount() const noexcept
+    {
+        return impl_->mailbox.droppedCount();
+    }
+
     [[nodiscard]] winrt::Windows::Media::Capture::Frames::MediaFrameReference Camera::waitForFrame(
         std::chrono::milliseconds timeout)
     {
@@ -425,7 +435,7 @@ namespace FaceRuntime
         {
             throw std::runtime_error("frame kamera bukan frame video");
         }
-        const auto surface = video.Direct3DSurface();
+        auto surface = video.Direct3DSurface();
         if (!surface)
         {
             throw std::runtime_error(
@@ -434,6 +444,7 @@ namespace FaceRuntime
         auto access = surface.as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
         winrt::com_ptr<ID3D11Texture2D> texture;
         winrt::check_hresult(access->GetInterface(IID_PPV_ARGS(texture.put())));
+        surface.Close();
         return texture;
     }
 }

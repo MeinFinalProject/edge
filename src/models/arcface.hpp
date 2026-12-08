@@ -67,8 +67,8 @@ namespace FaceRuntime::ArcFace
         float similarity = -1.0F; // cosine terbaik; -1 kalau galeri kosong
     };
 
-    // Daftar orang dikenal: nama + embedding (SUDAH L2-normalized). Satu orang boleh punya beberapa
-    // entri (beberapa pose). Tidak ada ambang di sini: keputusan ada di TrackDecision (pipeline.hpp).
+    // Daftar orang dikenal: nama + embedding (SUDAH L2-normalized).
+    // Satu orang boleh punya beberapa entri (beberapa pose).
     class Gallery
     {
     public:
@@ -81,8 +81,6 @@ namespace FaceRuntime::ArcFace
         {
             return entries.size();
         }
-        void save(std::filesystem::path const &path) const; // "nama v0 v1 ... v511" per baris
-        void load(std::filesystem::path const &path);
 
     private:
         struct Entry

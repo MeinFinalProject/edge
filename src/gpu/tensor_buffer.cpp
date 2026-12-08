@@ -38,32 +38,4 @@ namespace FaceRuntime::Gpu
                 unknownTensor.put()));
         winmlTensor = unknownTensor.as<winrt::Windows::AI::MachineLearning::TensorFloat>();
     }
-
-    // debug: salin isi tensor ke CPU (lambat, memblokir).
-    // Untuk dump & verifikasi.
-    std::vector<float> TensorBuffer::readbackToCpu(GpuContext &gpu) const
-    {
-        auto readback = CreateBuffer(
-            gpu.device(), bytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
-
-        CommandRecorder recorder(gpu);
-        auto *commandList = recorder.begin();
-        D3D12_RESOURCE_BARRIER toCopy = TransitionBarrier(
-            buffer.get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        commandList->ResourceBarrier(1, &toCopy);
-        commandList->CopyBufferRegion(readback.get(), 0, buffer.get(), 0, bytes);
-        D3D12_RESOURCE_BARRIER toUav = TransitionBarrier(
-            buffer.get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        commandList->ResourceBarrier(1, &toUav);
-        recorder.submitAndWait();
-
-        std::vector<float> result(bytes / sizeof(float));
-        D3D12_RANGE readRange{0, static_cast<SIZE_T>(bytes)};
-        void *mapped = nullptr;
-        winrt::check_hresult(readback->Map(0, &readRange, &mapped));
-        std::memcpy(result.data(), mapped, bytes);
-        D3D12_RANGE writtenRange{0, 0}; // CPU tidak menulis apa pun
-        readback->Unmap(0, &writtenRange);
-        return result;
-    }
 }

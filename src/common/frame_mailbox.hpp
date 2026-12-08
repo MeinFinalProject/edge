@@ -15,6 +15,12 @@ namespace FaceRuntime
         {
             {
                 std::scoped_lock lock(mutex);
+                published.fetch_add(1, std::memory_order_relaxed);
+                if (latestTexture)
+                {
+                    dropped.fetch_add(1, std::memory_order_relaxed);
+                    latestTexture.Close();
+                }
                 latestTexture = std::move(texture);
             }
             readyCv.notify_one();
@@ -25,6 +31,8 @@ namespace FaceRuntime
             std::scoped_lock lock(mutex);
             closed = false;
             latestTexture = nullptr;
+            published.store(0, std::memory_order_relaxed);
+            dropped.store(0, std::memory_order_relaxed);
         }
 
         void close() noexcept
@@ -55,11 +63,24 @@ namespace FaceRuntime
             return std::exchange(latestTexture, nullptr);
         }
 
+        [[nodiscard]] std::uint64_t publishedCount() const noexcept
+        {
+            return published.load(std::memory_order_relaxed);
+        }
+
+        [[nodiscard]] std::uint64_t droppedCount() const noexcept
+        {
+            return dropped.load(std::memory_order_relaxed);
+        }
+
     private:
         winrt::Windows::Media::Capture::Frames::MediaFrameReference latestTexture{nullptr};
         std::mutex mutex;
         std::condition_variable readyCv;
         bool closed = false;
+
+        std::atomic<std::uint64_t> published = 0;
+        std::atomic<std::uint64_t> dropped = 0;
     };
 
 }

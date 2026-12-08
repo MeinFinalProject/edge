@@ -47,6 +47,7 @@ add_library(face_core STATIC
     src/models/arcface.cpp
     src/tracking/byte_tracker.cpp
     src/pipeline/pipeline.cpp
+    src/store/gallery_store.cpp
 )
 
 target_compile_features(face_core PUBLIC cxx_std_20)
@@ -78,7 +79,7 @@ target_compile_definitions(face_core PUBLIC
 )
 
 # ---------------------------------------------------------------------------
-# 3) Program: FaceRuntime (utama) dan sprt_tool (alat kalibrasi liveness, offline)
+# 3) Program: FaceRuntime
 # ---------------------------------------------------------------------------
 add_executable(FaceRuntime src/main.cpp)
 target_link_libraries(FaceRuntime PRIVATE face_core)
@@ -90,6 +91,3 @@ add_custom_command(TARGET FaceRuntime POST_BUILD
             "$<TARGET_FILE_DIR:FaceRuntime>/models"
     COMMENT "Mengopi folder models ke direktori output..."
 )
-
-add_executable(sprt_tool tools/sprt_tool.cpp)
-target_link_libraries(sprt_tool PRIVATE face_core)

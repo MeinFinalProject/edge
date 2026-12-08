@@ -1,6 +1,4 @@
 #include "arcface.hpp"
-#include <fstream>
-#include <sstream>
 #include <utility>
 
 namespace FaceRuntime::ArcFace
@@ -111,13 +109,13 @@ namespace FaceRuntime::ArcFace
     // ======================================================================
     // 4. Gallery
     // ======================================================================
-    void Gallery::add(std::string name, std::vector<float> embedding)
+    void Gallery::add(std::string nrp, std::vector<float> embedding)
     {
-        if (name.find(' ') != std::string::npos)
+        if (nrp.find(' ') != std::string::npos)
         {
             throw std::invalid_argument("NRP tidak boleh kosong atau mengandung spasi.");
         }
-        entries.push_back({std::move(name),
+        entries.push_back({std::move(nrp),
                            std::move(embedding)});
     }
 
@@ -138,49 +136,5 @@ namespace FaceRuntime::ArcFace
             }
         }
         return result;
-    }
-
-    void Gallery::save(std::filesystem::path const &path) const
-    {
-        std::ofstream out(path);
-        if (!out)
-        {
-            throw std::runtime_error("Tidak bisa menulis galeri: " + path.string());
-        }
-        for (auto const &entry : entries)
-        {
-            out << entry.name;
-            for (float v : entry.embedding)
-            {
-                out << ' ' << v;
-            }
-            out << '\n';
-        }
-    }
-
-    void Gallery::load(std::filesystem::path const &path)
-    {
-        entries.clear();
-        std::ifstream in(path);
-        if (!in)
-        {
-            return; // belum ada galeri = kosong, bukan error
-        }
-        std::string line;
-        while (std::getline(in, line))
-        {
-            std::istringstream stream(line);
-            Entry entry;
-            stream >> entry.name;
-            float v = 0.0F;
-            while (stream >> v)
-            {
-                entry.embedding.push_back(v);
-            }
-            if (!entry.name.empty() && !entry.embedding.empty())
-            {
-                entries.push_back(std::move(entry));
-            }
-        }
     }
 }
