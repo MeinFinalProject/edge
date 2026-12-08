@@ -1,18 +1,20 @@
 #pragma once
 #include <memory>
 #include <vector>
-#include "../common/types.hpp"
+#include "common/types.hpp"
 
 namespace FaceRuntime::Tracking
 {
     struct ByteTrackerConfig
     {
-        float highThreshold = 0.5F;             // deteksi >= ini = high score(asosiasi tahap 1)
-        float lowThreshold = 0.1F;              // deteksi di (low, high) = low score(asosiasi tahap 2)
-        float newTrackThreshold = 0.6F;         // minimal skor untuk membuat track baru
-        float matchThreshold = 0.8F;            // IOU minimal untuk mengasosiasikan deteksi dengan track tahap 1
-        float lowMatchThreshold = 0.5F;         // IOU minimal untuk mengasosiasikan deteksi dengan track tahap 2
-        float unconfirmedMatchThreshold = 0.7F; // IOU minimal untuk mengasosiasikan deteksi dengan track yang belum dikonfirmasi
+        float highThreshold = 0.5F;     // deteksi >= ini = high score(asosiasi tahap 1)
+        float lowThreshold = 0.1F;      // deteksi di (low, high) = low score(asosiasi tahap 2)
+        float newTrackThreshold = 0.6F; // minimal skor untuk membuat track baru
+        // Tiga ambang di bawah adalah BIAYA maksimum, dengan biaya = 1 - IoU (lihat byte_tracker.cpp),
+        // jadi 0.8 berarti IoU minimal 0.2.
+        float matchThreshold = 0.8F;            // tahap 1 (deteksi skor tinggi): IoU minimal 0.2
+        float lowMatchThreshold = 0.5F;         // tahap 2 (deteksi skor rendah): IoU minimal 0.5
+        float unconfirmedMatchThreshold = 0.7F; // tracklet yang belum dikonfirmasi: IoU minimal 0.3
         int maxFrameAge = 30;                   // jumlah frame tanpa deteksi sebelum track dihapus
     };
 

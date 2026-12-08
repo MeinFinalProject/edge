@@ -2,7 +2,9 @@
 // SEMUA yang dibutuhkan liveness ada di file ini dan liveness.cpp:
 //   1. kSpec, kTemplate     resep tensor input (crop 80x80) dan template 5 landmark
 //   2. Classifier           crop wajah -> [WinML] -> probabilitas "wajah asli" (satu observasi)
-//                                  (SPRT: akumulasi Log-Likelihood Ratio, berhenti adaptif)
+//   3. Sprt                 dari observasi berurutan -> keputusan Live / Spoof
+//                           (SPRT: akumulasi Log-Likelihood Ratio, berhenti adaptif)
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,12 +14,12 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "../gpu/gpu_context.hpp"
-#include "../gpu/nv12_bridge.hpp"
-#include "../inference/onnx_model.hpp"
-#include "../preprocess/similarity_transform.hpp"
-#include "../preprocess/warp.hpp"
-#include "../common/types.hpp"
+#include "common/types.hpp"
+#include "gpu/gpu_context.hpp"
+#include "gpu/nv12_bridge.hpp"
+#include "vision/models/onnx_model.hpp"
+#include "vision/preprocess/similarity_transform.hpp"
+#include "vision/preprocess/warp.hpp"
 
 namespace FaceRuntime::Liveness
 {
@@ -106,7 +108,7 @@ namespace FaceRuntime::Liveness
                    Preprocess::FrameSize source);
 
         // Crop 80x80 dari frame memakai `transform` (landmark -> kTemplate), lalu probabilitas 0..1
-        // bahwa wajah itu ASLI. Gerbang OOB dan pose dikerjakan pemanggil SEBELUM fungsi ini.
+        // bahwa wajah itu ASLI.
         [[nodiscard]] float realProbability(Gpu::Nv12Frame const &frame,
                                             Preprocess::SimilarityTransform2D const &transform);
 

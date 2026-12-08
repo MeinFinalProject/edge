@@ -106,12 +106,17 @@ namespace FaceRuntime::ArcFace
         return embedding;
     }
 
+    Common::ImageRgb8 Embedder::inputImage(Gpu::GpuContext &gpu) const
+    {
+        return preprocessor.readbackImage(gpu);
+    }
+
     // ======================================================================
     // 4. Gallery
     // ======================================================================
     void Gallery::add(std::string nrp, std::vector<float> embedding)
     {
-        if (nrp.find(' ') != std::string::npos)
+        if (nrp.empty() || nrp.find(' ') != std::string::npos)
         {
             throw std::invalid_argument("NRP tidak boleh kosong atau mengandung spasi.");
         }
@@ -119,11 +124,15 @@ namespace FaceRuntime::ArcFace
                            std::move(embedding)});
     }
 
-    Match Gallery::match(std::vector<float> const &embedding) const
+    Match Gallery::match(std::vector<float> const &embedding, std::string_view excludeNrp) const
     {
         Match result;
         for (auto const &entry : entries)
         {
+            if (!excludeNrp.empty() && entry.nrp == excludeNrp)
+            {
+                continue;
+            }
             if (entry.embedding.size() != embedding.size())
             {
                 continue;

@@ -1,6 +1,8 @@
 #include "warp.hpp"
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
-#include "../gpu/d3d12_helpers.hpp"
+#include "gpu/d3d12_helpers.hpp"
 #include "warp_tensorize.h"
 
 #ifndef FACE_GROUP_SIZE
@@ -109,5 +111,31 @@ namespace FaceRuntime::Preprocess
 
         // kembalikan tensor input model (GPU)
         return tensor.tensor();
+    }
+
+    Common::ImageRgb8 WarpPreprocessor::readbackImage(Gpu::GpuContext &gpu) const
+    {
+        // Tensor NCHW: plane R (w*h float), lalu plane G, lalu plane B (lihat akhir warp_tensorize.hlsl).
+        const std::vector<float> values = tensor.readbackToCpu(gpu);
+        const std::size_t plane = static_cast<std::size_t>(spec_.width) * spec_.height;
+        if (values.size() != plane * 3)
+        {
+            throw std::runtime_error("readbackImage: ukuran tensor tidak cocok dengan TensorSpec.");
+        }
+
+        Common::ImageRgb8 image;
+        image.width = spec_.width;
+        image.height = spec_.height;
+        image.pixels.resize(plane * 3);
+        for (std::size_t i = 0; i < plane; ++i)
+        {
+            for (std::size_t c = 0; c < 3; ++c)
+            {
+                // Kebalikan dari shader: nilai = rgb255 * normScale + normBias.
+                const float rgb = (values[c * plane + i] - spec_.normBias) / spec_.normScale;
+                image.pixels[i * 3 + c] = static_cast<std::uint8_t>(std::clamp(std::lround(rgb), 0L, 255L));
+            }
+        }
+        return image;
     }
 }

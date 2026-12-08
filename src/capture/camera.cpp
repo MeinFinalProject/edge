@@ -1,5 +1,5 @@
 #include "camera.hpp"
-#include "common/frame_mailbox.hpp"
+#include "capture/frame_mailbox.hpp"
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -265,7 +265,10 @@ namespace FaceRuntime
         settings.SourceGroup(selectedGroup);
         settings.StreamingCaptureMode(StreamingCaptureMode::Video);
         settings.SharingMode(MediaCaptureSharingMode::ExclusiveControl);
-        settings.MemoryPreference(MediaCaptureMemoryPreference::Auto);
+        // cpuFrames = true  : frame dikirim sebagai SoftwareBitmap di memori CPU (mode rekam).
+        // cpuFrames = false : frame tetap di GPU sebagai tekstur Direct3D (pipeline, zero-copy).
+        settings.MemoryPreference(cameraConfig.cpuFrames ? MediaCaptureMemoryPreference::Cpu
+                                                         : MediaCaptureMemoryPreference::Auto);
 
         mediaCapture = MediaCapture();
         mediaCapture.InitializeAsync(settings).get();

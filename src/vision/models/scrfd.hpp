@@ -8,11 +8,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <vector>
-#include "../common/types.hpp"
-#include "../gpu/gpu_context.hpp"
-#include "../gpu/nv12_bridge.hpp"
-#include "../inference/onnx_model.hpp"
-#include "../preprocess/warp.hpp"
+#include "common/types.hpp"
+#include "gpu/gpu_context.hpp"
+#include "gpu/nv12_bridge.hpp"
+#include "vision/models/onnx_model.hpp"
+#include "vision/preprocess/warp.hpp"
 
 namespace FaceRuntime::Scrfd
 {

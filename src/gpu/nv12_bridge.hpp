@@ -30,6 +30,11 @@ namespace FaceRuntime::Gpu
             slots.clear();
         };
 
+        // Buat descriptor heap berisi 2 SRV untuk resource NV12: plane Y (R8) dan plane UV (R8G8).
+        // Publik supaya RawVideoSource (mode replay) bisa membungkus tekstur buatannya sendiri.
+        void createSrvHeap(ID3D12Resource *nv12,
+                           winrt::com_ptr<ID3D12DescriptorHeap> &heap) const;
+
     private:
         struct Slot
         {
@@ -41,7 +46,5 @@ namespace FaceRuntime::Gpu
         std::unordered_map<ID3D11Texture2D *, Slot> slots;
 
         Slot const &importTexture(winrt::com_ptr<ID3D11Texture2D> const &cameraTexture);
-        void createSrvHeap(ID3D12Resource *nv12,
-                           winrt::com_ptr<ID3D12DescriptorHeap> &heap) const;
     };
 }

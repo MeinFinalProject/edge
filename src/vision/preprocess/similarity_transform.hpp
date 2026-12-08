@@ -1,6 +1,6 @@
 #pragma once
 #include <array>
-#include "../common/types.hpp"
+#include "common/types.hpp"
 
 namespace FaceRuntime::Preprocess
 {

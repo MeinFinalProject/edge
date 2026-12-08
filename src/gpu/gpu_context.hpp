@@ -3,6 +3,7 @@
 #include <d3d12.h>
 #include <winrt/base.h>
 #include <winrt/Windows.AI.MachineLearning.h>
+#include <cstdint>
 #include <memory>
 
 namespace FaceRuntime::Gpu

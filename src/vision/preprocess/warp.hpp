@@ -4,11 +4,12 @@
 #include <cstdint>
 #include <vector>
 #include <winrt/Windows.AI.MachineLearning.h>
-#include "../gpu/command_recorder.hpp"
-#include "../gpu/compute_kernel.hpp"
-#include "../gpu/gpu_context.hpp"
-#include "../gpu/nv12_bridge.hpp"
-#include "../gpu/tensor_buffer.hpp"
+#include "common/image.hpp"
+#include "gpu/command_recorder.hpp"
+#include "gpu/compute_kernel.hpp"
+#include "gpu/gpu_context.hpp"
+#include "gpu/nv12_bridge.hpp"
+#include "gpu/tensor_buffer.hpp"
 
 // WARP = "ambil frame kamera NV12,
 // geser/skalakan/putar lewat satu matriks, tulis sebagai tensor
@@ -97,6 +98,11 @@ namespace FaceRuntime::Preprocess
         {
             return spec_;
         }
+
+        // Salin tensor TERAKHIR yang ditulis run() ke CPU lalu kembalikan jadi gambar RGB 8-bit
+        // (normalisasi dibalik: rgb = (nilai - normBias) / normScale). Lambat dan memblokir:
+        // hanya untuk mode daftar (foto pose) dan bukti foto, bukan untuk setiap frame.
+        [[nodiscard]] Common::ImageRgb8 readbackImage(Gpu::GpuContext &gpu) const;
 
     private:
         WarpContext &context;
